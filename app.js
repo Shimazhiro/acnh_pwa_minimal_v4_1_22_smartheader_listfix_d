@@ -78,7 +78,6 @@ function formatMonthsDisplayFromArray(months){
 // - ★「状態」セレクトを削除し、位置に「すべてチェック」「すべて解除」ボタンを配置（表示中のfilteredに対して実行）
 // - ★見た目のバランスを整える（filtersGrid / checksRow / 一括ボタン整列）
 // - ★footerが空でも表示領域を奪う問題 → status空の時はfooter自体を非表示
-// - ★場所の右隣に「魚影」絞り込み（fishのみ）を追加
 
 const $ = (sel) => document.querySelector(sel);
 const STORAGE_KEY = "acnh_checklist_v4.1";
@@ -116,7 +115,7 @@ const defaultState = {
     sortNowFirst: false
   },
   filters: {
-    fish: { caught: "all", place: "", shadow: "", name: "", excludeAllYear: false }, // ★shadow追加
+    fish: { caught: "all", place: "", name: "", excludeAllYear: false },
     bugs: { caught: "all", place: "", name: "", excludeAllYear: false },
     sea:  { caught: "all", name: "", excludeAllYear: false }
   },
@@ -302,26 +301,6 @@ function buildOptions(items, key){
   return ["", ...Array.from(set).sort((a,b)=>a.localeCompare(b,"ja"))];
 }
 
-// ★魚影サイズの選択肢（fishのみ）
-function buildShadowOptions(items){
-  const set = new Set();
-  for (const it of (items || [])) {
-    const sh = FISH_SHADOW_BY_NO[Number(it.no)] || "";
-    if (sh) set.add(sh);
-  }
-  const order = ["極小","小","中","大","特大","超特大","細長","背びれ"];
-  const list = Array.from(set);
-  list.sort((a,b)=>{
-    const ia = order.indexOf(a);
-    const ib = order.indexOf(b);
-    if (ia === -1 && ib === -1) return a.localeCompare(b,"ja");
-    if (ia === -1) return 1;
-    if (ib === -1) return -1;
-    return ia - ib;
-  });
-  return ["", ...list]; // "" = 指定なし
-}
-
 function applyFilters(kind, items){
   const f = state.filters[kind] || {};
   const nameQ  = normalizeText(f.name || "");
@@ -344,15 +323,6 @@ function applyFilters(kind, items){
 
     if (nameQ && !normalizeText(it.name).includes(nameQ)) return false;
     if (kind !== "sea" && placeQ && !normalizeText(it.place).includes(placeQ)) return false;
-
-    // ★魚影で絞り込み（fishのみ、完全一致）
-    if (kind === "fish") {
-      const shadowQ = String(f.shadow || "").trim();
-      if (shadowQ) {
-        const sh = FISH_SHADOW_BY_NO[Number(it.no)] || "";
-        if (sh !== shadowQ) return false;
-      }
-    }
 
     return true;
   });
@@ -447,11 +417,6 @@ function ensureCompactStyles(){
   align-items:end;
 }
 
-/* ★fishは「魚影」列が増えるので 4列 */
-.filtersGrid.isFish{
-  grid-template-columns: minmax(180px, 220px) minmax(180px, 220px) minmax(160px, 220px) 1fr;
-}
-
 /* 一括ボタンを「入力部品」っぽい並びに */
 .bulkBtns{
   display:flex;
@@ -469,11 +434,50 @@ function ensureCompactStyles(){
   .filtersGrid{
     grid-template-columns: 1fr;
   }
-  .filtersGrid.isFish{
-    grid-template-columns: 1fr;
-  }
   .bulkBtns .btn{
     flex: 1 1 0;
+  }
+}
+
+/* ===== ★スマホ：チェック項目を“2列グリッド”で整列して縦幅圧縮 ===== */
+@media (max-width: 900px){
+  /* checksRow 自体を grid 化（2列） */
+  .checksRow{
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+    row-gap: 8px;
+    align-items: center;
+  }
+
+  /* 親 .row の justify-content 等の影響を打ち消して左寄せに固定 */
+  .checksRow > .row{
+    width: 100%;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    margin: 0 !important;
+  }
+
+  /* ラベル文字を少し詰めて縦幅を短く */
+  .checksRow > .row .label{
+    font-size: 12px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  /* チェックボックスの余計なズレ対策 */
+  .checksRow > .row input[type="checkbox"]{
+    margin: 0 !important;
+  }
+}
+
+/* さらに狭い端末だけ 1列に落とす（超小型iPhone等） */
+@media (max-width: 360px){
+  .checksRow{
+    grid-template-columns: 1fr;
+  }
+  .checksRow > .row .label{
+    white-space: normal;
   }
 }
 `;
@@ -531,7 +535,6 @@ function renderList(kind, items){
 
   const manualDisabled = (s.nowMode !== "manual");
   const placeOptions = buildOptions(items, "place");
-  const shadowOptions = (kind === "fish") ? buildShadowOptions(items) : null;
 
   let html = `
     <div class="card">
@@ -580,7 +583,7 @@ function renderList(kind, items){
           <div class="row checksRow">
 
 
-<!-- ★あなたが修正した並びはそのまま -->
+<!-- ★ここに移動（いま狙えるの右隣） -->
 <label class="row">
   <input type="checkbox" id="${kind}-f-excludeAllYear" ${f.excludeAllYear?"checked":""}/>
   <span class="label">1年中を除外</span>
@@ -607,7 +610,7 @@ ${s.showNowUI ? `
         </div>
       </div>
 
-      <div class="filtersGrid ${kind==="fish" ? "isFish" : ""}">
+      <div class="filtersGrid">
         <!-- ★状態セレクトを廃止：ここに一括操作ボタンを配置 -->
         <!-- ★見た目整形：class化してCSSで“入力部品風”に揃える -->
         <div class="fitem bulkBox">
@@ -623,19 +626,6 @@ ${s.showNowUI ? `
           <div class="label">場所</div>
           <select id="${kind}-f-place">
             ${placeOptions.map(p=> `<option value="${escapeHtml(p)}" ${String(f.place)===String(p)?"selected":""}>${p===""?"指定なし":escapeHtml(p)}</option>`).join("")}
-          </select>
-        </div>
-        ` : `` }
-
-        ${ kind==="fish" ? `
-        <div class="fitem">
-          <div class="label">魚影</div>
-          <select id="${kind}-f-shadow">
-            ${shadowOptions.map(sh => `
-              <option value="${escapeHtml(sh)}" ${String(f.shadow)===String(sh)?"selected":""}>
-                ${sh==="" ? "指定なし" : escapeHtml(sh)}
-              </option>
-            `).join("")}
           </select>
         </div>
         ` : `` }
@@ -930,7 +920,6 @@ ${s.showNowUI ? `
 
   // 状態セレクトは廃止したので bind("f-caught") は呼ばない
   if (kind !== "sea") bind("f-place", "place");
-  if (kind === "fish") bind("f-shadow", "shadow"); // ★魚影フィルタ追加
   bind("f-name", "name", "debounce");
 
   // Name clear button
